@@ -81,4 +81,34 @@ namespace H2V.AudioManager
             return indexes[Random.Range(0, indexes.Count)];
         }
     }
+
+    [Serializable]
+    /// <summary>
+    ///  Randomly select index once per play, never the index the previous play picked
+    /// </summary>
+    /// <remarks>
+    /// The selector only sees the index of the current play (-1 at its start), so the last pick is
+    /// kept on this instance, which the cue asset owns and every play shares.
+    /// </remarks>
+    public class RandomOnceNoRepeatSelector : IIndexSelector
+    {
+        [NonSerialized] private int _lastPicked = -1;
+
+        public int GetNextIndex(IList list, int currentIndex)
+        {
+            if (list.Count == 0) return -1;
+            if (currentIndex != -1) return -1;
+
+            _lastPicked = PickExcluding(list.Count, _lastPicked);
+            return _lastPicked;
+        }
+
+        private static int PickExcluding(int count, int excluded)
+        {
+            if (count == 1 || excluded < 0 || excluded >= count) return Random.Range(0, count);
+
+            int picked = Random.Range(0, count - 1);
+            return picked >= excluded ? picked + 1 : picked;
+        }
+    }
 }

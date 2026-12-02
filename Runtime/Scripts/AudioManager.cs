@@ -23,6 +23,7 @@ namespace H2V.AudioManager
 
         private void OnEnable()
         {
+            if (_audioChannels == null) return;
             foreach (var audioChannel in _audioChannels)
             {
                 audioChannel.Enable(this);
@@ -31,6 +32,7 @@ namespace H2V.AudioManager
 
         private void OnDisable()
         {
+            if (_audioChannels == null) return;
             foreach (var audioChannel in _audioChannels)
             {
                 audioChannel.Disable();

@@ -43,7 +43,6 @@ namespace H2V.AudioManager.Tests
 
 
         private AudioEmitter _audioEmitter;
-        private bool _isTestStopped;
 
         [OneTimeSetUp]
         public void OneTimeSetup()
@@ -154,12 +153,8 @@ namespace H2V.AudioManager.Tests
             _stopBGMEventChannel.RaiseEvent();
             _stopSFXEventChannel.RaiseEvent();
 
-            _isTestStopped = false;
-            _audioEmitter.AudioStopped += () => 
-            {
-                _isTestStopped = true;
-            };
-            yield return new WaitUntil(() => _isTestStopped);
+            // A test may have stopped the BGM already: its emitter is then back in the pool.
+            yield return new WaitUntil(() => !_audioEmitter.gameObject.activeSelf);
             yield return new WaitForSeconds(0.5f);
         }
         

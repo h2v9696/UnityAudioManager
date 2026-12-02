@@ -12,6 +12,7 @@ namespace H2V.AudioManager.ScriptableObjects
     public class AudioConfigSO : ScriptableObject
     {
         [SerializeField] private AudioMixerGroup _outputAudioMixerGroup = null;
+        public AudioMixerGroup OutputAudioMixerGroup => _outputAudioMixerGroup;
 
         // Simplified management of priority levels (values are counterintuitive, see enum below)
         [SerializeField]
@@ -28,6 +29,8 @@ namespace H2V.AudioManager.ScriptableObjects
         [SerializeField] private float _fadeInTime = 0f;
         [SerializeField] private float _fadeOutTime = 0f;
         [field: SerializeField] public bool IsCrossFade { get; private set; }
+        [Tooltip("Fade on unscaled time, so fades also run while the game is paused (timeScale 0).")]
+        [SerializeField] private bool _isFadeIgnoringTimeScale = true;
 
         [Header("Sound properties")]
         [Range(0f, 1f)] [SerializeField] private float _volume = 1f;
@@ -62,7 +65,7 @@ namespace H2V.AudioManager.ScriptableObjects
 
         public void ApplyTo(AudioEmitter audioEmitter)
         {
-            audioEmitter.SetFadeConfig(_fadeInTime, _fadeOutTime);
+            audioEmitter.SetFadeConfig(_fadeInTime, _fadeOutTime, _isFadeIgnoringTimeScale);
 
             var audioSource = audioEmitter.AudioSource;
             audioSource.outputAudioMixerGroup = _outputAudioMixerGroup;

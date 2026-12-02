@@ -12,25 +12,30 @@ using UnityEditor;
 namespace H2V.AudioManager.ScriptableObjects
 {
     /// <summary>
-    /// Setting audio mixer group's volume, mute 
+    /// Setting audio mixer group's volume, mute
     /// </summary>
     public class AudioSettingSO : ScriptableObject
     {
         [SerializeField] private AudioMixer _audioMixer;
         public AudioMixer AudioMixer => _audioMixer;
 
-        [SerializeField] private AudioMixerGroupSetting[] _audioMixerGroupSettings;
+        [SerializeField] private AudioMixerGroupSetting[] _audioMixerGroupSettings = Array.Empty<AudioMixerGroupSetting>();
         public AudioMixerGroupSetting[] AudioMixerGroupSettings => _audioMixerGroupSettings;
 
         public Dictionary<AudioMixerGroup, AudioMixerGroupSetting> GroupMapping
             { get; private set; } = new();
 
+        /// <summary>Raised after a group's volume or mute changed.</summary>
+        public event Action<AudioMixerGroupSetting> SettingChanged;
+
         private void OnEnable()
         {
             GroupMapping.Clear();
+            if (_audioMixerGroupSettings == null) return;
+
             foreach (var setting in _audioMixerGroupSettings)
             {
-                GroupMapping.Add(setting.MixerGroup, setting);
+                if (setting.MixerGroup != null) GroupMapping[setting.MixerGroup] = setting;
             }
         }
 
@@ -39,6 +44,7 @@ namespace H2V.AudioManager.ScriptableObjects
             if (!GroupMapping.TryGetValue(group, out var setting))
                 return;
             setting.Volume = volume;
+            SettingChanged?.Invoke(setting);
         }
 
         public void SetMute(AudioMixerGroup group, bool isMute)
@@ -46,12 +52,32 @@ namespace H2V.AudioManager.ScriptableObjects
             if (!GroupMapping.TryGetValue(group, out var setting))
                 return;
             setting.IsMuted = isMute;
+            SettingChanged?.Invoke(setting);
+        }
+
+        /// <summary>True when <paramref name="group"/> or a group above it (Master) is muted.</summary>
+        public bool IsMuted(AudioMixerGroup group)
+        {
+            if (group == null) return false;
+
+            foreach (var setting in _audioMixerGroupSettings)
+            {
+                if (setting.IsMuted && setting.Contains(group)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Pushes every group's volume and mute to the mixer (after loading saved settings).</summary>
+        public void ApplyAll()
+        {
+            foreach (var setting in _audioMixerGroupSettings) setting.Apply();
         }
 
 # if UNITY_EDITOR
         private void OnValidate()
         {
-            if (_audioMixerGroupSettings.Length != 0) return;
+            if (_audioMixerGroupSettings != null && _audioMixerGroupSettings.Length != 0) return;
+            if (_audioMixer == null) return;
             FindAndAddAllGroups();
             OnEnable();
         }
@@ -80,7 +106,7 @@ namespace H2V.AudioManager.ScriptableObjects
         {
             var parameters = (Array) _audioMixer.GetType().GetProperty("exposedParameters")
                 .GetValue(_audioMixer, null);
-    
+
             List<string> exposedParams = new();
             for(int i = 0; i < parameters.Length; i++)
             {
@@ -94,7 +120,7 @@ namespace H2V.AudioManager.ScriptableObjects
     }
 
     /// <summary>
-    /// Linear lerping volume and mute 
+    /// Linear volume and mute of one mixer group. Mute keeps the volume: unmuting brings it back.
     /// </summary>
     [Serializable]
     public class AudioMixerGroupSetting
@@ -111,8 +137,10 @@ namespace H2V.AudioManager.ScriptableObjects
         [SerializeField] private float _defaultVolume = 0.5f;
         [SerializeField] private bool _isMuted = false;
 
+        [NonSerialized] private HashSet<AudioMixerGroup> _groupsBelow;
 
         public AudioMixer AudioMixer => MixerGroup.audioMixer;
+        public float DefaultVolume => _defaultVolume;
 
         public float Volume
         {
@@ -120,8 +148,7 @@ namespace H2V.AudioManager.ScriptableObjects
             set
             {
                 _volume = value;
-                AudioMixer.SetFloat(ExposedVolumeName, 
-                    Mathf.Log10(_volume <= 0 ? MinVolume : _volume) * VolumeStep);
+                Apply();
             }
         }
 
@@ -131,7 +158,7 @@ namespace H2V.AudioManager.ScriptableObjects
             set
             {
                 _isMuted = value;
-                Volume = _isMuted ? 0 : _defaultVolume;
+                Apply();
             }
         }
 
@@ -139,6 +166,26 @@ namespace H2V.AudioManager.ScriptableObjects
         {
             MixerGroup = mixerGroup;
             ExposedVolumeName = exposedVolumeName;
+        }
+
+        public void Apply()
+        {
+            float volume = _isMuted ? 0f : _volume;
+            AudioMixer.SetFloat(ExposedVolumeName, Mathf.Log10(volume <= 0 ? MinVolume : volume) * VolumeStep);
+        }
+
+        /// <summary>This group or one below it.</summary>
+        /// <remarks>
+        /// The runtime API has no group hierarchy; group paths ("Master/SFX/UI") are matched by this
+        /// group's name, so a group whose name contains it ("SFXLoud") counts as below it too.
+        /// </remarks>
+        public bool Contains(AudioMixerGroup group)
+        {
+            if (group == MixerGroup) return true;
+            if (MixerGroup == null) return false;
+
+            _groupsBelow ??= new HashSet<AudioMixerGroup>(AudioMixer.FindMatchingGroups(MixerGroup.name));
+            return _groupsBelow.Contains(group);
         }
     }
 }

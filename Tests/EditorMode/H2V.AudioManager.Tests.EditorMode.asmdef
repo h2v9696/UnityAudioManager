@@ -6,7 +6,10 @@
         "UnityEditor.TestRunner",
         "H2V.ExtensionsCore",
         "H2V.AudioManager",
-        "Unity.Addressables"
+        "Unity.Addressables",
+        "UniTask",
+        "Unity.ResourceManager",
+        "H2V.ExtensionsCore.ObjectPool"
     ],
     "includePlatforms": [
         "Editor"
